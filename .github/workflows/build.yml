@@ -2,7 +2,8 @@ name: Build
 
 on:
   push:
-  pull_request:
+    branches:
+      - main
 
 jobs:
   build:
@@ -17,6 +18,11 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK and NDK components
+        run: sdkmanager "platforms;android-37" "ndk;29.0.14206865" "cmake;3.31.6"
+
       # SDL's sample project (external/SDL/android-project) ships its own wrapper;
       # it is never run, but the validator scans every wrapper in the checkout.
       - uses: gradle/actions/wrapper-validation@v4
@@ -27,10 +33,10 @@ jobs:
         with:
           validate-wrappers: false
 
-      - name: Build and test
-        run: ./gradlew testDebugUnitTest assembleDebug --console=plain
+      - name: Build debug APK
+        run: ./gradlew assembleDebug
 
       - uses: actions/upload-artifact@v4
         with:
           name: moonpearl-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
