@@ -1,4 +1,6 @@
-# Moon Pearl
+# Moon Pearl Español (Android)
+
+Port nativo de *The Legend of Zelda: A Link to the Past* para Android con interfaz completa en español, importador directo de `zelda3_assets.dat` y soporte mejorado para pantallas 16:9.
 
 A native Android port of [zelda3](https://github.com/snesrev/zelda3), the complete C
 reimplementation of ALttP, with widescreen, save states, rewind, fast-forward, image filters,
