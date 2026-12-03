@@ -209,14 +209,20 @@ private fun DisplaySettings(ini: Ini, prefs: AppPrefs, edit: (Ini.() -> Unit) ->
     val context = LocalContext.current
     var fillScreen by remember { mutableStateOf(prefs.fillScreen) }
     val screenRatio = remember { AspectRatio.screenRatio(context) }
+    val initialMode = prefs.aspectRatioMode ?: AspectRatioMode.fromIni(
+        ini["General", "ExtendedAspectRatio"],
+        ini.getBool("General", "IgnoreAspectRatio"),
+    )
+    var selectedMode by remember { mutableStateOf(initialMode) }
     Section(null) {
         SwitchRow(stringResource(R.string.fill_screen), fillScreen) {
             fillScreen = it
             prefs.fillScreen = it
-            if (it) edit { useScreenAspectRatio(context) }
+            if (it && prefs.aspectRatioMode == null) edit { useScreenAspectRatio(context) }
         }
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val current = AspectRatio.fromIni(ini["General", "ExtendedAspectRatio"])
+            val current = if (selectedMode.fixed16x9Frame) AspectRatio.WIDE_16_9
+            else selectedMode.engineRatio
             val lines = current.croppedLinesPerEdge(screenRatio)
             val columns = current.croppedColumnsPerEdge(screenRatio)
             Hint(
@@ -229,24 +235,25 @@ private fun DisplaySettings(ini: Ini, prefs: AppPrefs, edit: (Ini.() -> Unit) ->
                 Modifier,
             )
             Text(stringResource(R.string.aspect_ratio), style = MaterialTheme.typography.bodyMedium)
-            // With fill on, the widest mode that fits is the only sensible one: anything
-            // narrower is scaled up even more and loses more of the top and bottom.
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                AspectRatio.entries.forEachIndexed { i, ratio ->
+                AspectRatioMode.entries.forEachIndexed { i, mode ->
                     SegmentedButton(
-                        selected = ratio == current,
-                        enabled = !fillScreen,
-                        onClick = { edit { this["General", "ExtendedAspectRatio"] = AspectRatio.toIni(this["General", "ExtendedAspectRatio"], ratio) } },
-                        shape = SegmentedButtonDefaults.itemShape(i, AspectRatio.entries.size),
-                    ) { Text(ratio.iniValue) }
+                        selected = mode == selectedMode,
+                        onClick = {
+                            selectedMode = mode
+                            prefs.aspectRatioMode = mode
+                            edit { mode.applyTo(this) }
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(i, AspectRatioMode.entries.size),
+                    ) { Text(stringResource(mode.label)) }
                 }
             }
             Hint(
-                stringResource(if (fillScreen) R.string.aspect_ratio_auto else R.string.aspect_ratio_hint),
+                stringResource(if (fillScreen && prefs.aspectRatioMode == null) R.string.aspect_ratio_auto else R.string.aspect_ratio_hint),
                 Modifier.padding(bottom = 8.dp),
             )
         }
-        WidescreenHudSwitch(prefs, AspectRatio.fromIni(ini["General", "ExtendedAspectRatio"]) != AspectRatio.STANDARD)
+        WidescreenHudSwitch(prefs, selectedMode != AspectRatioMode.STANDARD)
         IniSwitch(ini, "Graphics", "EnhancedMode7", R.string.enhanced_mode7, edit)
         ListItem(
             headlineContent = { Text(stringResource(R.string.image_filter)) },
@@ -258,6 +265,14 @@ private fun DisplaySettings(ini: Ini, prefs: AppPrefs, edit: (Ini.() -> Unit) ->
         IniSwitch(ini, "Graphics", "DimFlashes", R.string.dim_flashes, edit, R.string.dim_flashes_desc)
     }
 }
+
+private val AspectRatioMode.label: Int
+    get() = when (this) {
+        AspectRatioMode.STANDARD -> R.string.aspect_ratio_mode_4_3
+        AspectRatioMode.STRETCHED_16_9 -> R.string.aspect_ratio_mode_stretched
+        AspectRatioMode.ZOOM_16_9 -> R.string.aspect_ratio_mode_zoom
+        AspectRatioMode.NATIVE_16_9 -> R.string.aspect_ratio_mode_native
+    }
 
 @Composable
 private fun AudioSettings(ini: Ini, prefs: AppPrefs, edit: (Ini.() -> Unit) -> Unit) {
@@ -436,6 +451,7 @@ private fun LanguageSettings() {
                         when (tag) {
                             "" -> stringResource(R.string.language_system)
                             "en" -> "English"
+                            "es" -> "Español"
                             else -> "Português"
                         },
                         maxLines = 1,

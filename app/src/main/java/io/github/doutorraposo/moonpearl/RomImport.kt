@@ -68,6 +68,9 @@ fun RomImport(data: GameData, installed: Boolean, onInstalled: () -> Unit) {
             OutlinedButton(onClick = pick, enabled = !importing) { Text(stringResource(R.string.reimport_rom)) }
         } else {
             Button(onClick = pick, enabled = !importing, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.select_rom)) }
+            OutlinedButton(onClick = pick, enabled = !importing, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.import_assets_dat))
+            }
         }
     }
 }

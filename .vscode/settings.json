@@ -1,0 +1,8 @@
+{
+    "chat.tools.terminal.autoApprove": {
+        "/^\\./gradlew testDebugUnitTest --tests io\\.github\\.doutorraposo\\.moonpearl\\.AspectRatioTest$/": {
+            "approve": true,
+            "matchCommandLine": true
+        }
+    }
+}

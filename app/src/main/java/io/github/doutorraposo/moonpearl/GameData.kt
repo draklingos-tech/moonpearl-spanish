@@ -61,6 +61,11 @@ class GameData(private val context: Context) {
         } else {
             Ini(context.assets.open("zelda3.ini").use { it.readBytes().decodeToString() }).apply(::applyAndroidDefaults)
         }
+        val prefs = AppPrefs(context)
+        val aspectRatioMode = prefs.aspectRatioMode
+        if (aspectRatioMode != null) aspectRatioMode.applyTo(ini)
+        else if (prefs.fillScreen) ini.useScreenAspectRatio(context)
+        if (AppLanguage.current(context) == "es") ini["General", "Language"] = "es"
         if (ini["Graphics", "LinkGraphics"] != null && LinkSprites(dir).selected(ini) == null) ini.remove("Graphics", "LinkGraphics")
         // Recopied whenever the app is installed or updated, even without a version change.
         val installed = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
@@ -114,6 +119,7 @@ class GameData(private val context: Context) {
     private fun applyAndroidDefaults(ini: Ini) {
         ini["Graphics", "Fullscreen"] = "1"
         ini["General", "Autosave"] = "1"
+        ini["General", "Language"] = "es"
         ini["General", "ExtendedAspectRatio"] = AspectRatio.forScreen(context).iniValue
     }
 

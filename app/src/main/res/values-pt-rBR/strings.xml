@@ -3,9 +3,10 @@
     <string name="tagline">Port Android nativo da reimplementação zelda3 para PC.</string>
 
     <string name="section_game_data">Dados do jogo</string>
-    <string name="assets_missing">Selecione a sua cópia do jogo: a ROM da versão americana (.sfc ou .smc, compactada ou não). Os dados do jogo são gerados neste aparelho e a ROM não é guardada.</string>
+    <string name="assets_missing">Selecione a sua cópia do jogo: a ROM da versão americana (.sfc ou .smc, compactada ou não), ou um arquivo zelda3_assets.dat já gerado. Se escolher uma ROM, os dados do jogo serão gerados neste aparelho e a ROM não será guardada.</string>
     <string name="assets_ready">Dados do jogo instalados.</string>
     <string name="select_rom">Selecionar ROM</string>
+    <string name="import_assets_dat">Importar zelda3_assets.dat</string>
     <string name="reimport_rom">Importar de novo</string>
     <string name="importing">Gerando os dados do jogo…</string>
     <string name="import_wrong_rom">Esta não é a ROM esperada (CRC32 %1$s). Use a versão americana, CRC32 777AAC2F.</string>

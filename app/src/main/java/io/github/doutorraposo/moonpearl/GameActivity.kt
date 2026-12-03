@@ -16,6 +16,7 @@ import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.RelativeLayout
 import android.widget.Toast
 import org.libsdl.app.SDLActivity
 import java.io.File
@@ -64,6 +65,33 @@ class GameActivity : SDLActivity() {
             startChapter = 0
         }
     }
+
+    private fun applyAspectRatioFrame(mode: AspectRatioMode?) {
+        val surface = mSurface ?: return
+        val layout = mLayout ?: return
+        layout.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+            val width = right - left
+            val height = bottom - top
+            if (width <= 0 || height <= 0) return@addOnLayoutChangeListener
+            if (mode?.fixed16x9Frame != true) {
+                val params = RelativeLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                surface.layoutParams = params
+                return@addOnLayoutChangeListener
+            }
+            val frameWidth = minOf(width, (height * (16f / 9f)).toInt())
+            val frameHeight = minOf(height, (width * (9f / 16f)).toInt())
+            val params = RelativeLayout.LayoutParams(frameWidth, frameHeight).apply {
+                addRule(RelativeLayout.CENTER_IN_PARENT)
+            }
+            if (surface.layoutParams?.width != frameWidth || surface.layoutParams?.height != frameHeight) {
+                surface.layoutParams = params
+            }
+        }
+        layout.requestLayout()
+    }
     private val rewindPoll = object : Runnable {
         override fun run() {
             val view = rewind ?: return
@@ -80,6 +108,8 @@ class GameActivity : SDLActivity() {
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val prefs = AppPrefs(this)
+        val aspectMode = prefs.aspectRatioMode
         val data = GameData(this)
         data.prepare()
         val ini = data.readIni()
@@ -90,7 +120,7 @@ class GameActivity : SDLActivity() {
         if (ini.text != iniBeforeMsu) data.writeIni(ini)
         Shaders.markGameStart(ini, data.dir)
         // Keep "fill the screen" matched to the display, e.g. after moving the data to another device.
-        if (AppPrefs(this).fillScreen) {
+        if (aspectMode == null && prefs.fillScreen) {
             val before = ini.text
             ini.useScreenAspectRatio(this)
             if (ini.text != before) data.writeIni(ini)
@@ -103,6 +133,7 @@ class GameActivity : SDLActivity() {
 
         super.onCreate(savedInstanceState)
         if (mBrokenLibraries) return
+        applyAspectRatioFrame(aspectMode)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -111,10 +142,14 @@ class GameActivity : SDLActivity() {
             }
         }
 
-        val prefs = AppPrefs(this)
         // Upstream letterboxes through SDL_RenderSetLogicalSize; "overscan" makes that scale
         // to cover the screen instead. Read by SDL when main() creates the renderer.
-        nativeSetenv("SDL_RENDER_LOGICAL_SIZE_MODE", if (prefs.fillScreen) "overscan" else "letterbox")
+        val scaleMode = when (aspectMode) {
+            AspectRatioMode.STRETCHED_16_9 -> "letterbox"
+            AspectRatioMode.ZOOM_16_9 -> "overscan"
+            else -> if (prefs.fillScreen) "overscan" else "letterbox"
+        }
+        nativeSetenv("SDL_RENDER_LOGICAL_SIZE_MODE", scaleMode)
 
         applyCheats()
         triggerSpeed = prefs.triggerSpeed

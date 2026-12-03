@@ -16,6 +16,15 @@ class AppPrefs(context: Context) {
         get() = prefs.getBoolean("fill_screen", true)
         set(value) { prefs.edit().putBoolean("fill_screen", value).commit() }
 
+    var aspectRatioMode: AspectRatioMode?
+        get() = AspectRatioMode.fromStored(prefs.getString("aspect_ratio_mode", null))
+        set(value) {
+            val editor = prefs.edit()
+            if (value == null) editor.remove("aspect_ratio_mode")
+            else editor.putString("aspect_ratio_mode", value.name)
+            editor.commit()
+        }
+
     var menuButton: Boolean
         get() = prefs.getBoolean("menu_button", true)
         set(value) { prefs.edit().putBoolean("menu_button", value).commit() }
