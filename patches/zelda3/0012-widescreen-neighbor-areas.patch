@@ -1,0 +1,110 @@
+diff --git a/src/overworld.c b/src/overworld.c
+index b4fd7d2..b15b268 100644
+--- a/src/overworld.c
++++ b/src/overworld.c
+@@ -2369,6 +2369,20 @@ uint16 *CheckForNewlyLoadedMapAreas_West(uint16 *dst) {  // 82f345
+ // but widescreen does not: up to 16 pixels at the outer edge can show a column from 512
+ // pixels away. Before each drawn frame, rewrite the widescreen-only side areas of BG2 from
+ // the map itself. The 256-pixel original view is left untouched.
++static const uint16 *Overworld_GetScreenMap16(int screen);
++
++// Map16 tile at a world position, read from the map of the screen that holds it instead of
++// from the loaded area. Used for the widescreen margins that lie beyond the edge of the
++// current area, where the game has nothing loaded. Returns -1 where there is no map.
++static int Overworld_NeighborMap16(int wx, int wy) {
++  if (BYTE(overworld_screen_index) & 0x80)
++    return -1;  // special areas have no neighbours
++  if (wx < 0 || wy < 0 || wx >= 0x1000 || wy >= 0x1000)
++    return -1;  // outside the 8x8 screens of the world
++  int screen = (overworld_screen_index & 0x40) | ((wy >> 9) << 3) | (wx >> 9);
++  return Overworld_GetScreenMap16(screen)[((wy >> 4) & 31) * 32 + ((wx >> 4) & 31)];
++}
++
+ void Overworld_SyncWidescreenEdges() {
+   Ppu *ppu = g_zenv.ppu;
+   if (ppu->extraLeftCur == 0 && ppu->extraRightCur == 0)
+@@ -2386,11 +2400,13 @@ void Overworld_SyncWidescreenEdges() {
+   for (int r = 0; r < 2; r++) {
+     for (int wx = ranges[r][0] & ~7; wx < ranges[r][1]; wx += 8) {
+       int ax = (wx - bx) >> 4;
+-      if (wx < bx || ax >= size)
+-        continue;
++      bool in_x = wx >= bx && ax < size;
+       for (int wy = y0; wy < y1; wy += 8) {
+         int ay = (wy - by) >> 4;
+-        if (wy < by || ay >= size)
++        int m16;
++        if (in_x && wy >= by && ay < size)
++          m16 = dung_bg2[ay * 64 + ax];
++        else if ((m16 = Overworld_NeighborMap16(wx, wy)) < 0)
+           continue;
+         int sc = bg->tilemapAdr + (((wy >> 3) & 0x1f) << 5);
+         if ((wy & 0x100) && bg->tilemapHigher)
+@@ -2398,7 +2414,7 @@ void Overworld_SyncWidescreenEdges() {
+         if ((wx & 0x100) && bg->tilemapWider)
+           sc += 0x400;
+         ppu->vram[(sc + ((wx >> 3) & 0x1f)) & 0x7fff] =
+-            map8[dung_bg2[ay * 64 + ax] * 4 + ((wy >> 3) & 1) * 2 + ((wx >> 3) & 1)];
++            map8[m16 * 4 + ((wy >> 3) & 1) * 2 + ((wx >> 3) & 1)];
+       }
+     }
+   }
+@@ -2498,6 +2514,40 @@ static const uint8 *GetOverworldLobytes(int i) {
+   return kOverworld_Lobytes_Comp(i).ptr;
+ }
+ 
++// Decodes the map16 tiles of one 512x512 screen of the overworld into a private buffer
++// (32x32 tiles), the same way Overworld_DecompressAndDrawOneQuadrant does, but without
++// touching the game's own state. The map data never changes, so results are kept.
++static const uint16 *Overworld_GetScreenMap16(int screen) {
++  static uint16 cache[4][32 * 32];
++  static int cache_screen[4] = { -1, -1, -1, -1 };
++  static int next_slot;
++  for (int c = 0; c < 4; c++) {
++    if (cache_screen[c] == screen)
++      return cache[c];
++  }
++  uint8 hi[0x400], lo[0x400];
++  Decompress_bank02(hi, GetOverworldHibytes(screen));
++  Decompress_bank02(lo, GetOverworldLobytes(screen));
++  uint16 *dst = cache[next_slot];
++  const uint8 *tabs[4] = { kMap32ToMap16_0, kMap32ToMap16_1, kMap32ToMap16_2, kMap32ToMap16_3 };
++  for (int j = 0; j < 16; j++) {
++    for (int i = 0; i < 16; i++) {
++      uint16 input = (uint16)((lo[j * 16 + i] | hi[j * 16 + i] << 8) * 2);
++      int a = input & ~7;
++      int x = (a >> 1) + (a >> 2);
++      int m = (input & 7) >> 1;
++      for (int t = 0; t < 4; t++) {
++        const uint8 *ov = tabs[t] + x;
++        int top = (m < 2 ? ov[4] : ov[5]) >> ((m & 1) ? 0 : 4) & 0xf;
++        dst[(j * 2 + (t >> 1)) * 32 + i * 2 + (t & 1)] = ov[m] | top << 8;
++      }
++    }
++  }
++  cache_screen[next_slot] = screen;
++  next_slot = (next_slot + 1) & 3;
++  return dst;
++}
++
+ 
+ void Overworld_DecompressAndDrawOneQuadrant(uint16 *dst, int screen) {  // 82f595
+   Decompress_bank02(&g_ram[0x14400], GetOverworldHibytes(screen));
+diff --git a/src/zelda_rtl.c b/src/zelda_rtl.c
+index 5532e04..ffe7999 100644
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -161,6 +161,13 @@ static void ConfigurePpuSideSpace() {
+       extra_left = BG2HOFS_copy2 - ow_scroll_vars0.xstart;
+       extra_right = ow_scroll_vars0.xend - BG2HOFS_copy2;
+       extra_bottom = ow_scroll_vars0.yend - BG2VOFS_copy2;
++      if (!(BYTE(overworld_screen_index) & 0x80)) {
++        // Regular map: the screens next to this one are drawn into the margins by
++        // Overworld_SyncWidescreenEdges, so only the edge of the world limits the picture
++        // and both sides stay equally wide.
++        extra_left = BG2HOFS_copy2;
++        extra_right = 0x1000 - (BG2HOFS_copy2 + 256);
++      }
+     }
+   } else if (mod == 7) {
+     // indoors, except when the light cone is in use
