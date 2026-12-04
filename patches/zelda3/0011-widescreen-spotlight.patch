@@ -1,0 +1,29 @@
+diff --git a/src/zelda_rtl.c b/src/zelda_rtl.c
+index 0f24dc4..5532e04 100644
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -146,6 +146,11 @@ static void ConfigurePpuSideSpace() {
+   int mod = main_module_index;
+   if (mod == 14)
+     mod = saved_module_for_menu;
++  // The spotlight that closes and opens when entering or leaving caves, houses and
++  // dungeons is drawn over the world it belongs to, so keep that world's widescreen
++  // instead of dropping to 4:3 for the transition and popping back afterwards.
++  if (mod == 15 || mod == 16)
++    mod = player_is_indoors ? 7 : 9;
+   if (mod == 9) {
+     if (main_module_index == 14 && submodule_index == 7 && overworld_map_state >= 4) {
+       // World map
+@@ -221,8 +226,10 @@ void ZeldaDrawPpuFrame(uint8 *pixel_buffer, size_t pitch, uint32 render_flags) {
+ 
+   if (g_zenv.ppu->extraLeftRight != 0 || render_flags & kPpuRenderFlags_Height240)
+     ConfigurePpuSideSpace();
+-  // Outdoors, while walking around an area (not during area transitions).
+-  if (main_module_index == 9 && submodule_index == 0)
++  // Outdoors, while walking around an area (not during area transitions), and while the
++  // spotlight opens onto an outdoor area.
++  if ((main_module_index == 9 && submodule_index == 0) ||
++      (main_module_index == 16 && !player_is_indoors))
+     Overworld_SyncWidescreenEdges();
+ 
+   int height = render_flags & kPpuRenderFlags_Height240 ? 240 : 224;
